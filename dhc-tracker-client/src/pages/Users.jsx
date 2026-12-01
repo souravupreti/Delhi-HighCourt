@@ -1,0 +1,581 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import api from '../api/axios';
+import toast from 'react-hot-toast';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  UserPlus,
+  X,
+  Mail,
+  Building2,
+  ShieldCheck,
+  User,
+  RotateCcw,
+  CheckCircle2,
+} from 'lucide-react';
+import BorderGlow from '../components/BorderGlow';
+import SpecularButton from '../components/SpecularButton';
+import Stepper, { Step } from '../components/Stepper';
+import AnimatedList from '../components/AnimatedList';
+
+export default function Users() {
+  const [users, setUsers] = useState([]);
+  const [showModal, setShowModal] = useState(false);
+  const [currentStep, setCurrentStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'employee',
+    department: '',
+  });
+
+  const fetchUsers = async () => {
+    try {
+      const { data } = await api.get('/users');
+      setUsers(data);
+    } catch {
+      toast.error('Failed to load employees');
+    }
+  };
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  // Close modal on Escape
+  useEffect(() => {
+    if (!showModal) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showModal]);
+
+  const openModal = () => {
+    setForm({
+      name: '',
+      email: '',
+      password: '',
+      role: 'employee',
+      department: '',
+    });
+    setCurrentStep(1);
+    setShowModal(true);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+  };
+
+  const resetStepper = () => {
+    setForm({
+      name: '',
+      email: '',
+      password: '',
+      role: 'employee',
+      department: '',
+    });
+    setCurrentStep(1);
+  };
+
+  const handleCreate = async () => {
+    if (
+      !form.name.trim() ||
+      !form.email.trim() ||
+      form.password.length < 6 ||
+      !form.department.trim()
+    ) {
+      toast.error('Please complete all required fields');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.post('/users', form);
+      toast.success('Employee added successfully');
+      setCurrentStep(4);
+      fetchUsers();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Error creating user');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleStatus = async (emp) => {
+    try {
+      await api.put(`/users/${emp._id}`, { isActive: !emp.isActive });
+      setUsers((prev) =>
+        prev.map((u) =>
+          u._id === emp._id ? { ...u, isActive: !u.isActive } : u
+        )
+      );
+      toast.success(`${emp.name} ${emp.isActive ? 'deactivated' : 'activated'}`);
+    } catch {
+      toast.error('Failed to update status');
+    }
+  };
+
+  const handleNextClick = (e) => {
+    if (currentStep === 1) {
+      if (!form.name.trim()) {
+        e.preventDefault();
+        toast.error('Please enter the full name');
+        return;
+      }
+      if (!form.email.trim() || !form.email.includes('@')) {
+        e.preventDefault();
+        toast.error('Please enter a valid official email');
+        return;
+      }
+      if (form.password.length < 6) {
+        e.preventDefault();
+        toast.error('Temporary password must be at least 6 characters');
+        return;
+      }
+    }
+    if (currentStep === 2 && !form.department.trim()) {
+      e.preventDefault();
+      toast.error('Please enter a department or branch');
+      return;
+    }
+    if (currentStep === 3) {
+      if (!form.name.trim() || !form.email.trim() || form.password.length < 6) {
+        e.preventDefault();
+        toast.error('Account credentials are incomplete — check Step 1');
+        setCurrentStep(1);
+        return;
+      }
+      if (!form.department.trim()) {
+        e.preventDefault();
+        toast.error('Department is missing — check Step 2');
+        setCurrentStep(2);
+        return;
+      }
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="space-y-6"
+    >
+      {/* Header + Matching Indigo SpecularButton */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-indigo-400 mb-1">
+            Staff Directory
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-100 to-indigo-200 bg-clip-text text-transparent">
+            Employee Directory
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Manage court staff, interns, roles, and registry access
+          </p>
+        </div>
+
+        <SpecularButton
+          size="sm"
+          radius={14}
+          tint="#ffffff"
+          tintOpacity={0.05}
+          blur={8}
+          textColor="#f5f5f5"
+          lineColor="#7c84ff"
+          baseColor="#525252"
+          intensity={1}
+          idleIntensity={0.4}
+          shineSize={10}
+          shineFade={34}
+          thickness={1.2}
+          glow={1}
+          followMouse
+          proximity={240}
+          onClick={openModal}
+        >
+          <UserPlus className="w-4 h-4 text-indigo-400" />
+          <span>Add Employee</span>
+        </SpecularButton>
+      </div>
+
+      {/* Directory List inside Indigo BorderGlow */}
+      <BorderGlow
+        edgeSensitivity={30}
+        glowColor="235 85 70"
+        backgroundColor="#121216"
+        borderRadius={22}
+        glowRadius={36}
+        glowIntensity={0.8}
+        coneSpread={25}
+        animated={false}
+        colors={['#3847ff', '#7c84ff', '#c7cbff']}
+        fillOpacity={0.32}
+        className="w-full"
+      >
+        <div className="rounded-[22px] overflow-hidden">
+          <div className="px-6 py-4 border-b border-zinc-800/80 flex items-center justify-between">
+            <h2 className="font-bold text-white text-xs uppercase tracking-widest">
+              Staff Directory
+            </h2>
+            <span className="text-xs font-mono text-zinc-400">
+              {users.length} {users.length === 1 ? 'member' : 'members'}
+            </span>
+          </div>
+          {users.length === 0 ? (
+            <div className="py-12 text-center text-sm text-zinc-500">
+              No employees registered yet.
+            </div>
+          ) : (
+            <div className="p-3">
+              <AnimatedList
+                items={users.map((emp) => ({ ...emp, id: emp._id }))}
+                animation="pop"
+                theme="dark"
+                width="100%"
+                maxHeight={440}
+                radius={14}
+                gap={8}
+                stagger={0.05}
+                fadeSize={56}
+                frame
+                showGradients
+                displayScrollbar
+                selectOnHover
+                enableArrowNavigation
+                loop={false}
+                animateOnce={false}
+                initialSelectedIndex={-1}
+                renderItem={(emp) => (
+                  <div className="w-full flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 px-1 py-1 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-2 font-semibold text-zinc-100">
+                          {emp.role === 'admin' ? (
+                            <ShieldCheck className="w-4 h-4 text-indigo-400" />
+                          ) : (
+                            <User className="w-4 h-4 text-zinc-500" />
+                          )}
+                          {emp.name}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-zinc-300 text-xs">
+                          <Building2 className="w-3.5 h-3.5 text-zinc-500" />
+                          {emp.department}
+                        </span>
+                      </div>
+                      <p className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-400 mt-1">
+                        <Mail className="w-3.5 h-3.5 text-zinc-500" />
+                        {emp.email}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <span
+                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${
+                          emp.role === 'admin'
+                            ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
+                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
+                        }`}
+                      >
+                        {emp.role}
+                      </span>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${
+                          emp.isActive
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                        }`}
+                      >
+                        {emp.isActive ? 'Active' : 'Deactivated'}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleStatus(emp);
+                        }}
+                        className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
+                          emp.isActive
+                            ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
+                            : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                        }`}
+                      >
+                        {emp.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              />
+            </div>
+          )}
+        </div>
+      </BorderGlow>
+
+      {/* Stepper Add Employee Modal rendered via Portal on document.body */}
+      {createPortal(
+        <AnimatePresence>
+          {showModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeModal}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-[640px]"
+              >
+                {/* Floating Close Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeModal();
+                  }}
+                  aria-label="Close modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <Stepper
+                  step={currentStep}
+                  onStepChange={setCurrentStep}
+                  onFinalStepCompleted={handleCreate}
+                  indicator="numbers"
+                  orientation="horizontal"
+                  transition="slide"
+                  width="100%"
+                  radius={24}
+                  frame
+                  theme="dark"
+                  accentColor="#7c84ff"
+                  linear={false}
+                  disableStepIndicators={false}
+                  showFooter
+                  backButtonText="Back"
+                  nextButtonText="Continue"
+                  completeButtonText={saving ? 'Creating...' : 'Create Account'}
+                  nextButtonProps={{
+                    disabled: saving,
+                    onClick: handleNextClick,
+                  }}
+                  completedContent={
+                    <div className="py-6 text-center space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+                        <CheckCircle2 className="w-7 h-7" />
+                      </div>
+                      <h3 className="text-xl font-extrabold text-white tracking-tight">
+                        Account Created
+                      </h3>
+                      <p className="text-sm text-zinc-400">
+                        Added{' '}
+                        <span className="text-zinc-100 font-semibold">
+                          {form.name}
+                        </span>{' '}
+                        to{' '}
+                        <span className="text-indigo-300 font-semibold">
+                          {form.department}
+                        </span>
+                        .
+                      </p>
+                      <div className="flex items-center justify-center gap-2.5 pt-2">
+                        <button
+                          type="button"
+                          onClick={resetStepper}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-zinc-100 transition cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" /> Add Another
+                        </button>
+                        <button
+                          type="button"
+                          onClick={closeModal}
+                          className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold text-white transition cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  }
+                >
+                  {/* Step 1: Credentials */}
+                  <Step title="Credentials">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Staff member details
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Enter the official name, email, and initial password.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Full Name
+                        </label>
+                        <input
+                          required
+                          placeholder="e.g., Priya Sharma"
+                          value={form.name}
+                          onChange={(e) =>
+                            setForm({ ...form, name: e.target.value })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Official Email
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            placeholder="name@delhihighcourt.nic.in"
+                            value={form.email}
+                            onChange={(e) =>
+                              setForm({ ...form, email: e.target.value })
+                            }
+                            className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Temporary Password
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            minLength={6}
+                            placeholder="Min. 6 characters"
+                            value={form.password}
+                            onChange={(e) =>
+                              setForm({ ...form, password: e.target.value })
+                            }
+                            className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 2: Role & Branch */}
+                  <Step title="Role & Branch">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Assign role &amp; department
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Choose access level and court branch for this account.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Access Role
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[
+                            { value: 'employee', label: 'Employee / Intern' },
+                            { value: 'admin', label: 'Admin' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() =>
+                                setForm({ ...form, role: opt.value })
+                              }
+                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${
+                                form.role === opt.value
+                                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                                  : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Department / Branch
+                        </label>
+                        <input
+                          required
+                          placeholder="e.g., Filing Section, Judicial Branch, IT Cell"
+                          value={form.department}
+                          onChange={(e) =>
+                            setForm({ ...form, department: e.target.value })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 3: Review */}
+                  <Step title="Review">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Review new account
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Confirm the details below before creating the user.
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-4 space-y-3 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Full Name</span>
+                          <span className="font-semibold text-white">
+                            {form.name || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Email</span>
+                          <span className="font-mono text-xs text-zinc-200">
+                            {form.email || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Role</span>
+                          <span className="uppercase text-xs font-bold text-indigo-300">
+                            {form.role}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Department</span>
+                          <span className="font-semibold text-zinc-100">
+                            {form.department || '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </Step>
+                </Stepper>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+    </motion.div>
+  );
+}
