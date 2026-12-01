@@ -32,6 +32,7 @@ export default function DailyLogs() {
   const [filterUser, setFilterUser] = useState('');
 
   const [showModal, setShowModal] = useState(false);
+  const [selectedLog, setSelectedLog] = useState(null);
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -49,13 +50,16 @@ export default function DailyLogs() {
 
   // Close popup on Escape key
   useEffect(() => {
-    if (!showModal) return;
+    if (!showModal && !selectedLog) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') closeModal();
+      if (e.key === 'Escape') {
+        closeModal();
+        setSelectedLog(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showModal]);
+  }, [showModal, selectedLog]);
 
   const openModal = () => {
     setForm({ date: today, hoursWorked: 8, notes: '' });
@@ -276,6 +280,7 @@ export default function DailyLogs() {
             <div className="p-3">
               <AnimatedList
                 items={logs.map((log) => ({ ...log, id: log._id }))}
+                onItemSelect={(log) => setSelectedLog(log)}
                 animation="pop"
                 theme="dark"
                 width="100%"
@@ -553,6 +558,117 @@ export default function DailyLogs() {
                     </div>
                   </Step>
                 </Stepper>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
+      {/* Log Detail Modal rendered via Portal on document.body */}
+      {createPortal(
+        <AnimatePresence>
+          {selectedLog && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedLog(null)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-[640px]"
+              >
+                {/* Floating Close Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedLog(null);
+                  }}
+                  aria-label="Close log details"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <BorderGlow
+                  edgeSensitivity={30}
+                  glowColor="235 85 70"
+                  backgroundColor="#121216"
+                  borderRadius={24}
+                  glowRadius={38}
+                  glowIntensity={0.85}
+                  coneSpread={25}
+                  animated={false}
+                  colors={['#3847ff', '#7c84ff', '#c7cbff']}
+                  fillOpacity={0.35}
+                  className="w-full"
+                >
+                  <div className="p-6 sm:p-8 space-y-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-indigo-400">
+                          Work Log Details
+                        </p>
+                        <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight break-words">
+                          {selectedLog.user?.name || 'Staff Member'}
+                        </h3>
+                        {selectedLog.user?.department && (
+                          <p className="text-xs text-zinc-400">
+                            {selectedLog.user.department}
+                          </p>
+                        )}
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 text-xs font-mono font-semibold shrink-0">
+                        <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                        {selectedLog.hoursWorked} hrs
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-4 space-y-3 text-sm">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-zinc-400">Date</span>
+                        <span className="inline-flex items-center gap-1.5 font-mono text-zinc-100">
+                          <Calendar className="w-4 h-4 text-zinc-500" />
+                          {selectedLog.date}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-zinc-400">Hours Worked</span>
+                        <span className="font-mono font-semibold text-indigo-300">
+                          {selectedLog.hoursWorked} hrs
+                        </span>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-zinc-800/80">
+                        <span className="block text-xs uppercase tracking-wider font-bold text-zinc-400 mb-1.5">
+                          Work Summary
+                        </span>
+                        <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                          {selectedLog.notes || 'No notes provided.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLog(null)}
+                        className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold text-white transition cursor-pointer"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </BorderGlow>
               </motion.div>
             </motion.div>
           )}

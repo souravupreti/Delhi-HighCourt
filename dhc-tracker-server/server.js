@@ -9,7 +9,7 @@ connectDB();
 const app = express();
 app.use(helmet());
 console.log(process.env.CLIENT_URL)
-const allowedOrigins = (process.env.CLIENT_URL)
+const allowedOrigins = (process.env.CLIEN || "http://localhost:5173")
     .split(',')
     .map((url) => url.trim().replace(/\/+$/, ''))
     .filter(Boolean);
