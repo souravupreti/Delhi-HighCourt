@@ -7,6 +7,11 @@
   font-size: 14px;
   line-height: 1.4;
   -webkit-tap-highlight-color: transparent;
+  transition: max-width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-nav[data-open] {
+  max-width: calc(var(--cn-max) + 380px);
 }
 
 .card-nav__panel {
@@ -363,6 +368,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .card-nav,
   .card-nav__line,
   .card-nav__word,
   .card-nav__arrow-icon {

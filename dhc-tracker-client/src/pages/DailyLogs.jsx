@@ -195,42 +195,54 @@ export default function DailyLogs() {
       </div>
 
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-center gap-3 bg-zinc-900/50 backdrop-blur-xl p-4 rounded-2xl border border-zinc-800/80">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-400">
-          <Filter className="w-3.5 h-3.5 text-indigo-400" /> Filter Logs:
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-zinc-900/55 backdrop-blur-xl p-4 sm:px-5 rounded-2xl border border-zinc-800/80 shadow-lg shadow-black/20">
+        <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-zinc-300 shrink-0">
+          <span className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+            <Filter className="w-3.5 h-3.5" />
+          </span>
+          <span>Filter Logs</span>
         </div>
-        <input
-          type="date"
-          value={filterDate}
-          onChange={(e) => setFilterDate(e.target.value)}
-          className="bg-zinc-950/90 border border-zinc-800 rounded-xl px-3 py-1.5 text-sm font-mono text-zinc-200 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
-        />
-        {user.role === 'admin' && (
-          <select
-            value={filterUser}
-            onChange={(e) => setFilterUser(e.target.value)}
-            className="bg-zinc-950/90 border border-zinc-800 rounded-xl px-3 py-1.5 text-sm text-zinc-200 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
-          >
-            <option value="">All Employees</option>
-            {employees.map((emp) => (
-              <option key={emp._id} value={emp._id}>
-                {emp.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {(filterDate || filterUser) && (
-          <button
-            type="button"
-            onClick={() => {
-              setFilterDate('');
-              setFilterUser('');
-            }}
-            className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer ml-1 transition"
-          >
-            Clear Filters
-          </button>
-        )}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex items-center">
+            <Calendar className="w-3.5 h-3.5 text-indigo-400 absolute left-3 pointer-events-none" />
+            <input
+              type="date"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              className="[color-scheme:dark] bg-zinc-950/90 border border-zinc-800 hover:border-zinc-700 rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm font-mono text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition cursor-pointer"
+            />
+          </div>
+
+          {user.role === 'admin' && (
+            <select
+              value={filterUser}
+              onChange={(e) => setFilterUser(e.target.value)}
+              className="[color-scheme:dark] bg-zinc-950/90 border border-zinc-800 hover:border-zinc-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition cursor-pointer min-w-[170px]"
+            >
+              <option value="">All Employees</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {(filterDate || filterUser) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterDate('');
+                setFilterUser('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 hover:bg-indigo-500/20 hover:text-indigo-200 cursor-pointer transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Clear Filters
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Logs List inside Indigo BorderGlow */}
