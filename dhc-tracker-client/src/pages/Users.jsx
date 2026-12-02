@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -20,6 +21,7 @@ import AnimatedList from '../components/AnimatedList';
 import LatticeLoader from '../components/LatticeLoader';
 
 export default function Users() {
+  const { user } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -110,6 +112,10 @@ export default function Users() {
   };
 
   const toggleStatus = async (emp) => {
+    if (emp.role === 'admin' || emp._id === user?._id || emp._id === user?.id) {
+      toast.error('Admin accounts cannot be deactivated');
+      return;
+    }
     try {
       await api.put(`/users/${emp._id}`, { isActive: !emp.isActive });
       setUsers((prev) =>
@@ -302,36 +308,41 @@ export default function Users() {
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <span
-                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${emp.role === 'admin'
+                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${
+                          emp.role === 'admin'
                             ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
                             : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
-                          }`}
+                        }`}
                       >
                         {emp.role}
                       </span>
 
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${emp.isActive
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${
+                          emp.isActive
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                          }`}
+                        }`}
                       >
                         {emp.isActive ? 'Active' : 'Deactivated'}
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleStatus(emp);
-                        }}
-                        className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${emp.isActive
-                            ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
-                            : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                      {emp.role !== 'admin' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleStatus(emp);
+                          }}
+                          className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
+                            emp.isActive
+                              ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
+                              : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
                           }`}
-                      >
-                        {emp.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
+                        >
+                          {emp.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -524,10 +535,11 @@ export default function Users() {
                               onClick={() =>
                                 setForm({ ...form, role: opt.value })
                               }
-                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.role === opt.value
+                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${
+                                form.role === opt.value
                                   ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
                                   : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                                }`}
+                              }`}
                             >
                               {opt.label}
                             </button>
