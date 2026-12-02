@@ -12,6 +12,7 @@ import {
   User,
   RotateCcw,
   CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import BorderGlow from '../components/BorderGlow';
 import HoldButton from '../components/HoldButton';
@@ -30,6 +31,8 @@ export default function Tasks() {
 
   const [showModal, setShowModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -60,18 +63,22 @@ export default function Tasks() {
     }
   }, [user.role]);
 
-  // Close modal on Escape
+  // Close modals on Escape
   useEffect(() => {
-    if (!showModal && !selectedTask) return;
+    if (!showModal && !selectedTask && !confirmDeleteTask) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        closeModal();
-        setSelectedTask(null);
+        if (confirmDeleteTask) {
+          if (!deleting) setConfirmDeleteTask(null);
+        } else {
+          closeModal();
+          setSelectedTask(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showModal, selectedTask]);
+  }, [showModal, selectedTask, confirmDeleteTask, deleting]);
 
   const openModal = () => {
     setForm({
@@ -143,6 +150,14 @@ export default function Tasks() {
     } catch {
       toast.error('Failed to delete task');
     }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteTask) return;
+    setDeleting(true);
+    await handleDelete(confirmDeleteTask._id);
+    setDeleting(false);
+    setConfirmDeleteTask(null);
   };
 
   const selectedEmployee = employees.find((e) => e._id === form.assignedTo);
@@ -314,12 +329,13 @@ export default function Tasks() {
                       </span>
 
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border whitespace-nowrap ${task.priority === 'High'
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                          : task.priority === 'Medium'
+                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border whitespace-nowrap ${
+                          task.priority === 'High'
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            : task.priority === 'Medium'
                             ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                             : 'bg-zinc-800 text-zinc-300 border-zinc-700'
-                          }`}
+                        }`}
                       >
                         {task.priority}
                       </span>
@@ -345,7 +361,7 @@ export default function Tasks() {
                       {user.role === 'admin' && (
                         <div onClick={(e) => e.stopPropagation()}>
                           <HoldButton
-                            doneLabel="Deleted"
+                            doneLabel="Confirm..."
                             backgroundColor="#27272a"
                             fillColor="#e11d48"
                             textColor="#f4f4f5"
@@ -360,7 +376,7 @@ export default function Tasks() {
                             waveAmplitude={5}
                             glow
                             resetAfter={1000}
-                            onHold={() => handleDelete(task._id)}
+                            onHold={() => setConfirmDeleteTask(task)}
                           >
                             <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                               <Trash2 className="w-3.5 h-3.5" />
@@ -377,6 +393,114 @@ export default function Tasks() {
           )}
         </div>
       </BorderGlow>
+
+      {/* Delete Task Confirmation Popup Modal */}
+      {createPortal(
+        <AnimatePresence>
+          {confirmDeleteTask && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !deleting && setConfirmDeleteTask(null)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md"
+              >
+                <button
+                  type="button"
+                  onClick={() => !deleting && setConfirmDeleteTask(null)}
+                  aria-label="Close modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <BorderGlow
+                  edgeSensitivity={30}
+                  glowColor="350 85 60"
+                  backgroundColor="#121216"
+                  borderRadius={24}
+                  glowRadius={36}
+                  glowIntensity={0.85}
+                  coneSpread={25}
+                  animated={false}
+                  colors={['#e11d48', '#fb7185', '#7c84ff']}
+                  fillOpacity={0.35}
+                  className="w-full"
+                >
+                  <div className="p-6 space-y-5">
+                    <div className="flex items-start gap-4">
+                      <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-extrabold text-white tracking-tight">
+                          Delete Task?
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1 leading-relaxed">
+                          Are you sure you want to permanently delete{' '}
+                          <span className="text-zinc-100 font-semibold">
+                            {confirmDeleteTask.title}
+                          </span>
+                          ? This action cannot be undone.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">Assigned To</span>
+                        <span className="font-semibold text-zinc-200">
+                          {confirmDeleteTask.assignedTo?.name || '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">Priority</span>
+                        <span className="font-semibold text-zinc-200">
+                          {confirmDeleteTask.priority}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">Status</span>
+                        <span className="font-semibold text-zinc-200">
+                          {confirmDeleteTask.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => setConfirmDeleteTask(null)}
+                        className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-zinc-100 transition cursor-pointer disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={handleConfirmDelete}
+                        className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white transition cursor-pointer disabled:opacity-50"
+                      >
+                        {deleting ? 'Deleting...' : 'Confirm'}
+                      </button>
+                    </div>
+                  </div>
+                </BorderGlow>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Stepper Assign Task Modal rendered via Portal on document.body */}
       {createPortal(
@@ -562,14 +686,15 @@ export default function Tasks() {
                                 onClick={() =>
                                   setForm({ ...form, priority: level })
                                 }
-                                className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.priority === level
-                                  ? level === 'High'
-                                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
-                                    : level === 'Medium'
+                                className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${
+                                  form.priority === level
+                                    ? level === 'High'
+                                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                                      : level === 'Medium'
                                       ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
                                       : 'bg-zinc-800 text-white border-zinc-600'
-                                  : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                                  }`}
+                                    : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                }`}
                               >
                                 {level}
                               </button>
@@ -711,12 +836,13 @@ export default function Tasks() {
                       </div>
 
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border shrink-0 ${selectedTask.priority === 'High'
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                          : selectedTask.priority === 'Medium'
+                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border shrink-0 ${
+                          selectedTask.priority === 'High'
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            : selectedTask.priority === 'Medium'
                             ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                             : 'bg-zinc-800 text-zinc-300 border-zinc-700'
-                          }`}
+                        }`}
                       >
                         {selectedTask.priority} Priority
                       </span>
@@ -773,7 +899,7 @@ export default function Tasks() {
                     <div className="flex items-center justify-between gap-3 pt-1">
                       {user.role === 'admin' ? (
                         <HoldButton
-                          doneLabel="Deleted"
+                          doneLabel="Confirm..."
                           backgroundColor="#27272a"
                           fillColor="#e11d48"
                           textColor="#f4f4f5"
@@ -788,7 +914,7 @@ export default function Tasks() {
                           waveAmplitude={5}
                           glow
                           resetAfter={1000}
-                          onHold={() => handleDelete(selectedTask._id)}
+                          onHold={() => setConfirmDeleteTask(selectedTask)}
                         >
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                             <Trash2 className="w-3.5 h-3.5" />

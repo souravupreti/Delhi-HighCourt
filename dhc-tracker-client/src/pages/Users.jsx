@@ -13,6 +13,7 @@ import {
   User,
   RotateCcw,
   CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import BorderGlow from '../components/BorderGlow';
 import SpecularButton from '../components/SpecularButton';
@@ -25,6 +26,8 @@ export default function Users() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [confirmUser, setConfirmUser] = useState(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -50,15 +53,18 @@ export default function Users() {
     fetchUsers();
   }, []);
 
-  // Close modal on Escape
+  // Close modals on Escape
   useEffect(() => {
-    if (!showModal) return;
+    if (!showModal && !confirmUser) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') closeModal();
+      if (e.key === 'Escape') {
+        if (confirmUser && !updatingStatus) setConfirmUser(null);
+        else if (showModal) closeModal();
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showModal]);
+  }, [showModal, confirmUser, updatingStatus]);
 
   const openModal = () => {
     setForm({
@@ -127,6 +133,14 @@ export default function Users() {
     } catch {
       toast.error('Failed to update status');
     }
+  };
+
+  const handleConfirmStatusToggle = async () => {
+    if (!confirmUser) return;
+    setUpdatingStatus(true);
+    await toggleStatus(confirmUser);
+    setUpdatingStatus(false);
+    setConfirmUser(null);
   };
 
   const handleNextClick = (e) => {
@@ -332,7 +346,7 @@ export default function Users() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleStatus(emp);
+                            setConfirmUser(emp);
                           }}
                           className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
                             emp.isActive
@@ -351,6 +365,146 @@ export default function Users() {
           )}
         </div>
       </BorderGlow>
+
+      {/* Activate / Deactivate Confirmation Popup Modal */}
+      {createPortal(
+        <AnimatePresence>
+          {confirmUser && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !updatingStatus && setConfirmUser(null)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md"
+              >
+                <button
+                  type="button"
+                  onClick={() => !updatingStatus && setConfirmUser(null)}
+                  aria-label="Close modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <BorderGlow
+                  edgeSensitivity={30}
+                  glowColor={confirmUser.isActive ? '350 85 60' : '155 75 50'}
+                  backgroundColor="#121216"
+                  borderRadius={24}
+                  glowRadius={36}
+                  glowIntensity={0.85}
+                  coneSpread={25}
+                  animated={false}
+                  colors={
+                    confirmUser.isActive
+                      ? ['#e11d48', '#fb7185', '#7c84ff']
+                      : ['#10b981', '#34d399', '#7c84ff']
+                  }
+                  fillOpacity={0.35}
+                  className="w-full"
+                >
+                  <div className="p-6 space-y-5">
+                    <div className="flex items-start gap-4">
+                      <div
+                        className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+                          confirmUser.isActive
+                            ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                            : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                        }`}
+                      >
+                        {confirmUser.isActive ? (
+                          <AlertTriangle className="w-5 h-5" />
+                        ) : (
+                          <CheckCircle2 className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-extrabold text-white tracking-tight">
+                          {confirmUser.isActive
+                            ? 'Deactivate Account?'
+                            : 'Activate Account?'}
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1 leading-relaxed">
+                          {confirmUser.isActive ? (
+                            <>
+                              Are you sure you want to deactivate{' '}
+                              <span className="text-zinc-100 font-semibold">
+                                {confirmUser.name}
+                              </span>
+                              ? They will lose access to the portal until
+                              reactivated.
+                            </>
+                          ) : (
+                            <>
+                              Are you sure you want to activate{' '}
+                              <span className="text-zinc-100 font-semibold">
+                                {confirmUser.name}
+                              </span>
+                              ? They will regain access to the portal
+                              immediately.
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">Email</span>
+                        <span className="font-mono text-zinc-200">
+                          {confirmUser.email}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">Department</span>
+                        <span className="font-semibold text-zinc-200">
+                          {confirmUser.department}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => setConfirmUser(null)}
+                        className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-zinc-100 transition cursor-pointer disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={handleConfirmStatusToggle}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 ${
+                          confirmUser.isActive
+                            ? 'bg-rose-600 hover:bg-rose-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
+                        }`}
+                      >
+                        {updatingStatus
+                          ? confirmUser.isActive
+                            ? 'Deactivating...'
+                            : 'Activating...'
+                          : 'Confirm'}
+                      </button>
+                    </div>
+                  </div>
+                </BorderGlow>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Stepper Add Employee Modal rendered via Portal on document.body */}
       {createPortal(
