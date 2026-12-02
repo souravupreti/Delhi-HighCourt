@@ -118,8 +118,8 @@ export default function Users() {
   };
 
   const toggleStatus = async (emp) => {
-    if (emp.role === 'admin' || emp._id === user?._id || emp._id === user?.id) {
-      toast.error('Admin accounts cannot be deactivated');
+    if (emp._id === user?._id || emp._id === user?.id) {
+      toast.error('You cannot change your own account status');
       return;
     }
     try {
@@ -341,7 +341,7 @@ export default function Users() {
                         {emp.isActive ? 'Active' : 'Deactivated'}
                       </span>
 
-                      {emp.role !== 'admin' && (
+                      {emp._id !== user?._id && emp._id !== user?.id && (
                         <button
                           type="button"
                           onClick={(e) => {
