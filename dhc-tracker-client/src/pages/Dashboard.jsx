@@ -15,6 +15,7 @@ import SpecularButton from '../components/SpecularButton';
 import BorderGlow from '../components/BorderGlow';
 import SpotlightCard from '../components/SpotlightCard';
 import AnimatedList from '../components/AnimatedList';
+import LatticeLoader from '../components/LatticeLoader';
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -56,13 +57,27 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
-        {[...Array(4)].map((_, i) => (
-          <div
-            key={i}
-            className="h-32 bg-zinc-900 rounded-2xl border border-zinc-800"
-          />
-        ))}
+      <div className="min-h-[320px] flex items-center justify-center">
+        <LatticeLoader
+          status="working"
+          label="Loading"
+          doneLabel="Done in"
+          errorLabel="Failed after"
+          pattern="orbit"
+          grid={3}
+          shape="round"
+          doneColor="#22c55e"
+          errorColor="#ef4444"
+          cellSize={6}
+          gap={2}
+          fontSize={14}
+          step={90}
+          idleOpacity={0.15}
+          glow={false}
+          glowColor=""
+          showTimer
+          color="#f5f5f5"
+        />
       </div>
     );
   }
@@ -285,13 +300,12 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 border ${
-                        task.status === 'Completed'
+                      className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 border ${task.status === 'Completed'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                           : task.status === 'In Progress'
-                          ? 'bg-sky-500/10 text-sky-400 border-sky-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                      }`}
+                            ? 'bg-sky-500/10 text-sky-400 border-sky-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}
                     >
                       {task.status}
                     </span>

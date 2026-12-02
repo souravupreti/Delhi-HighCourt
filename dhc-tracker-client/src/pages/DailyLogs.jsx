@@ -18,6 +18,7 @@ import Stepper, { Step } from '../components/Stepper';
 import SpecularButton from '../components/SpecularButton';
 import BorderGlow from '../components/BorderGlow';
 import AnimatedList from '../components/AnimatedList';
+import LatticeLoader from '../components/LatticeLoader';
 
 const QUICK_HOURS = [4, 6, 7.5, 8, 9];
 
@@ -28,6 +29,7 @@ export default function DailyLogs() {
 
   const [logs, setLogs] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [filterDate, setFilterDate] = useState('');
   const [filterUser, setFilterUser] = useState('');
 
@@ -77,6 +79,7 @@ export default function DailyLogs() {
   };
 
   const fetchLogs = async () => {
+    setLoading(true);
     try {
       const params = new URLSearchParams();
       if (filterDate) params.append('date', filterDate);
@@ -85,6 +88,8 @@ export default function DailyLogs() {
       setLogs(data);
     } catch {
       toast.error('Failed to load daily logs');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -272,7 +277,30 @@ export default function DailyLogs() {
               {logs.length} {logs.length === 1 ? 'entry' : 'entries'}
             </span>
           </div>
-          {logs.length === 0 ? (
+          {loading ? (
+            <div className="py-16 flex items-center justify-center">
+              <LatticeLoader
+                status="working"
+                label="Loading"
+                doneLabel="Done in"
+                errorLabel="Failed after"
+                pattern="orbit"
+                grid={3}
+                shape="round"
+                doneColor="#22c55e"
+                errorColor="#ef4444"
+                cellSize={6}
+                gap={2}
+                fontSize={14}
+                step={90}
+                idleOpacity={0.15}
+                glow={false}
+                glowColor=""
+                showTimer
+                color="#f5f5f5"
+              />
+            </div>
+          ) : logs.length === 0 ? (
             <div className="py-12 text-center text-sm text-zinc-500">
               No logs found for the selected filter.
             </div>
@@ -482,11 +510,10 @@ export default function DailyLogs() {
                             onClick={() =>
                               setForm({ ...form, hoursWorked: hrs })
                             }
-                            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition cursor-pointer ${
-                              Number(form.hoursWorked) === hrs
+                            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition cursor-pointer ${Number(form.hoursWorked) === hrs
                                 ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
                                 : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                            }`}
+                              }`}
                           >
                             {hrs}h
                           </button>

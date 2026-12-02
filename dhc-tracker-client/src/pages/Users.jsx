@@ -17,9 +17,11 @@ import BorderGlow from '../components/BorderGlow';
 import SpecularButton from '../components/SpecularButton';
 import Stepper, { Step } from '../components/Stepper';
 import AnimatedList from '../components/AnimatedList';
+import LatticeLoader from '../components/LatticeLoader';
 
 export default function Users() {
   const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -37,6 +39,8 @@ export default function Users() {
       setUsers(data);
     } catch {
       toast.error('Failed to load employees');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -226,7 +230,30 @@ export default function Users() {
               {users.length} {users.length === 1 ? 'member' : 'members'}
             </span>
           </div>
-          {users.length === 0 ? (
+          {loading ? (
+            <div className="py-16 flex items-center justify-center">
+              <LatticeLoader
+                status="working"
+                label="Loading"
+                doneLabel="Done in"
+                errorLabel="Failed after"
+                pattern="orbit"
+                grid={3}
+                shape="round"
+                doneColor="#22c55e"
+                errorColor="#ef4444"
+                cellSize={6}
+                gap={2}
+                fontSize={14}
+                step={90}
+                idleOpacity={0.15}
+                glow={false}
+                glowColor=""
+                showTimer
+                color="#f5f5f5"
+              />
+            </div>
+          ) : users.length === 0 ? (
             <div className="py-12 text-center text-sm text-zinc-500">
               No employees registered yet.
             </div>
@@ -275,21 +302,19 @@ export default function Users() {
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <span
-                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${
-                          emp.role === 'admin'
+                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${emp.role === 'admin'
                             ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
                             : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
-                        }`}
+                          }`}
                       >
                         {emp.role}
                       </span>
 
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${
-                          emp.isActive
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${emp.isActive
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        }`}
+                          }`}
                       >
                         {emp.isActive ? 'Active' : 'Deactivated'}
                       </span>
@@ -300,11 +325,10 @@ export default function Users() {
                           e.stopPropagation();
                           toggleStatus(emp);
                         }}
-                        className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
-                          emp.isActive
+                        className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${emp.isActive
                             ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
                             : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
-                        }`}
+                          }`}
                       >
                         {emp.isActive ? 'Deactivate' : 'Activate'}
                       </button>
@@ -500,11 +524,10 @@ export default function Users() {
                               onClick={() =>
                                 setForm({ ...form, role: opt.value })
                               }
-                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${
-                                form.role === opt.value
+                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.role === opt.value
                                   ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
                                   : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                              }`}
+                                }`}
                             >
                               {opt.label}
                             </button>
