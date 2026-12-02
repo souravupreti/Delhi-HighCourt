@@ -14,6 +14,7 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
+  Pencil,
 } from 'lucide-react';
 import BorderGlow from '../components/BorderGlow';
 import SpecularButton from '../components/SpecularButton';
@@ -38,6 +39,21 @@ export default function Users() {
     department: '',
   });
 
+  // Edit Employee Modal state
+  const [editingUser, setEditingUser] = useState(null);
+  const [editStep, setEditStep] = useState(1);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    email: '',
+    role: 'employee',
+    department: '',
+  });
+
+  const isEditingSelf =
+    editingUser &&
+    (editingUser._id === user?._id || editingUser._id === user?.id);
+
   const fetchUsers = async () => {
     try {
       const { data } = await api.get('/users');
@@ -55,16 +71,17 @@ export default function Users() {
 
   // Close modals on Escape
   useEffect(() => {
-    if (!showModal && !confirmUser) return;
+    if (!showModal && !confirmUser && !editingUser) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (confirmUser && !updatingStatus) setConfirmUser(null);
+        else if (editingUser && !savingEdit) setEditingUser(null);
         else if (showModal) closeModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showModal, confirmUser, updatingStatus]);
+  }, [showModal, confirmUser, updatingStatus, editingUser, savingEdit]);
 
   const openModal = () => {
     setForm({
@@ -93,6 +110,21 @@ export default function Users() {
     setCurrentStep(1);
   };
 
+  const openEditModal = (emp) => {
+    setEditForm({
+      name: emp.name || '',
+      email: emp.email || '',
+      role: emp.role || 'employee',
+      department: emp.department || '',
+    });
+    setEditStep(1);
+    setEditingUser(emp);
+  };
+
+  const closeEditModal = () => {
+    if (!savingEdit) setEditingUser(null);
+  };
+
   const handleCreate = async () => {
     if (
       !form.name.trim() ||
@@ -114,6 +146,37 @@ export default function Users() {
       toast.error(err.response?.data?.message || 'Error creating user');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!editingUser) return;
+    if (
+      !editForm.name.trim() ||
+      !editForm.email.trim() ||
+      !editForm.department.trim()
+    ) {
+      toast.error('Please complete all required fields');
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const { data } = await api.put(`/users/${editingUser._id}`, {
+        name: editForm.name.trim(),
+        email: editForm.email.trim(),
+        role: isEditingSelf ? editingUser.role : editForm.role,
+        department: editForm.department.trim(),
+      });
+      setUsers((prev) =>
+        prev.map((u) => (u._id === editingUser._id ? { ...u, ...data } : u))
+      );
+      toast.success('Employee profile updated');
+      setEditStep(4);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update profile');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -177,6 +240,40 @@ export default function Users() {
         e.preventDefault();
         toast.error('Department is missing — check Step 2');
         setCurrentStep(2);
+        return;
+      }
+    }
+  };
+
+  const handleEditNextClick = (e) => {
+    if (editStep === 1) {
+      if (!editForm.name.trim()) {
+        e.preventDefault();
+        toast.error('Please enter the full name');
+        return;
+      }
+      if (!editForm.email.trim() || !editForm.email.includes('@')) {
+        e.preventDefault();
+        toast.error('Please enter a valid official email');
+        return;
+      }
+    }
+    if (editStep === 2 && !editForm.department.trim()) {
+      e.preventDefault();
+      toast.error('Please enter a department or branch');
+      return;
+    }
+    if (editStep === 3) {
+      if (!editForm.name.trim() || !editForm.email.trim()) {
+        e.preventDefault();
+        toast.error('Name or email is missing — check Step 1');
+        setEditStep(1);
+        return;
+      }
+      if (!editForm.department.trim()) {
+        e.preventDefault();
+        toast.error('Department is missing — check Step 2');
+        setEditStep(2);
         return;
       }
     }
@@ -341,6 +438,18 @@ export default function Users() {
                         {emp.isActive ? 'Active' : 'Deactivated'}
                       </span>
 
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(emp);
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+
                       {emp._id !== user?._id && emp._id !== user?.id && (
                         <button
                           type="button"
@@ -499,6 +608,253 @@ export default function Users() {
                     </div>
                   </div>
                 </BorderGlow>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
+      {/* Stepper Edit Employee Modal rendered via Portal on document.body */}
+      {createPortal(
+        <AnimatePresence>
+          {editingUser && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeEditModal}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-[640px]"
+              >
+                {/* Floating Close Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeEditModal();
+                  }}
+                  aria-label="Close modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <Stepper
+                  step={editStep}
+                  onStepChange={setEditStep}
+                  onFinalStepCompleted={handleUpdate}
+                  indicator="numbers"
+                  orientation="horizontal"
+                  transition="slide"
+                  width="100%"
+                  radius={24}
+                  frame
+                  theme="dark"
+                  accentColor="#7c84ff"
+                  linear={false}
+                  disableStepIndicators={false}
+                  showFooter
+                  backButtonText="Back"
+                  nextButtonText="Continue"
+                  completeButtonText={savingEdit ? 'Saving...' : 'Save Changes'}
+                  nextButtonProps={{
+                    disabled: savingEdit,
+                    onClick: handleEditNextClick,
+                  }}
+                  completedContent={
+                    <div className="py-6 text-center space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+                        <CheckCircle2 className="w-7 h-7" />
+                      </div>
+                      <h3 className="text-xl font-extrabold text-white tracking-tight">
+                        Profile Updated
+                      </h3>
+                      <p className="text-sm text-zinc-400">
+                        Saved changes for{' '}
+                        <span className="text-zinc-100 font-semibold">
+                          {editForm.name}
+                        </span>{' '}
+                        ({editForm.department}).
+                      </p>
+                      <div className="flex items-center justify-center gap-2.5 pt-2">
+                        <button
+                          type="button"
+                          onClick={closeEditModal}
+                          className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold text-white transition cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  }
+                >
+                  {/* Step 1: Details */}
+                  <Step title="Details">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Edit staff profile
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Update the staff member&apos;s official name and email
+                          address.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Full Name
+                        </label>
+                        <input
+                          required
+                          placeholder="e.g., Priya Sharma"
+                          value={editForm.name}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, name: e.target.value })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Official Email
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="name@delhihighcourt.nic.in"
+                          value={editForm.email}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, email: e.target.value })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 2: Role & Branch */}
+                  <Step title="Role & Branch">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Update role &amp; department
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Adjust access level and assigned court branch.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Access Role
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[
+                            { value: 'employee', label: 'Employee / Intern' },
+                            { value: 'admin', label: 'Admin' },
+                          ].map((opt) => {
+                            const disabled =
+                              isEditingSelf && opt.value !== 'admin';
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() =>
+                                  !disabled &&
+                                  setEditForm({ ...editForm, role: opt.value })
+                                }
+                                className={`py-3 rounded-xl text-sm font-semibold border transition ${
+                                  disabled
+                                    ? 'bg-zinc-950/40 text-zinc-600 border-zinc-800/60 cursor-not-allowed'
+                                    : editForm.role === opt.value
+                                    ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 cursor-pointer'
+                                    : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {isEditingSelf && (
+                          <p className="text-xs text-zinc-500 mt-1.5">
+                            You cannot remove your own admin role.
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Department / Branch
+                        </label>
+                        <input
+                          required
+                          placeholder="e.g., Filing Section, Judicial Branch, IT Cell"
+                          value={editForm.department}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              department: e.target.value,
+                            })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 3: Review */}
+                  <Step title="Review">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Review profile changes
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Confirm the updated details before saving.
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-4 space-y-3 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Full Name</span>
+                          <span className="font-semibold text-white">
+                            {editForm.name || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Email</span>
+                          <span className="font-mono text-xs text-zinc-200">
+                            {editForm.email || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Role</span>
+                          <span className="uppercase text-xs font-bold text-indigo-300">
+                            {editForm.role}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Department</span>
+                          <span className="font-semibold text-zinc-100">
+                            {editForm.department || '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </Step>
+                </Stepper>
               </motion.div>
             </motion.div>
           )}

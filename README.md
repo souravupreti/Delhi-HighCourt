@@ -40,8 +40,6 @@ A full-stack internal operations portal built for **Delhi High Court** staff, in
 
 ## Screenshots
 
-> Add your captured PNG screenshots under `docs/screenshots/` to display them automatically on GitHub.
-
 | Landing Page (`/welcome`) | Staff Login (`/login`) |
 | :---: | :---: |
 | ![Landing Page](docs/screenshots/landing.png) | ![Login Page](docs/screenshots/login.png) |

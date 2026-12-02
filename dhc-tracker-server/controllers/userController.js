@@ -40,18 +40,42 @@ exports.createUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const { name, email, role, department, isActive } = req.body;
-    const user = await User.findById(req.params.id);
+    const user = await User.findById(req.params.id).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (name !== undefined) user.name = name;
-    if (email !== undefined) user.email = email;
+    const isSelf = req.user._id.toString() === req.params.id;
+    if (isSelf && isActive === false) {
+      return res
+        .status(400)
+        .json({ message: 'You cannot deactivate your own account' });
+    }
+    if (isSelf && role && role !== 'admin') {
+      return res
+        .status(400)
+        .json({ message: 'You cannot change your own admin role' });
+    }
+
+    if (email !== undefined && email.toLowerCase().trim() !== user.email) {
+      const normalizedEmail = email.toLowerCase().trim();
+      const existing = await User.findOne({ email: normalizedEmail });
+      if (existing) {
+        return res.status(400).json({ message: 'Email is already in use' });
+      }
+      user.email = normalizedEmail;
+    }
+
+    if (name !== undefined && name.trim()) user.name = name.trim();
     if (role !== undefined) user.role = role;
-    if (department !== undefined) user.department = department;
+    if (department !== undefined && department.trim()) {
+      user.department = department.trim();
+    }
     if (isActive !== undefined) user.isActive = isActive;
 
     await user.save();
     res.json(user);
   } catch (error) {
-    res.status(400).json({ message: 'Error updating user', error: error.message });
+    res
+      .status(400)
+      .json({ message: 'Error updating user', error: error.message });
   }
 };
