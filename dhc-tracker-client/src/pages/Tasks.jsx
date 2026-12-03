@@ -13,6 +13,7 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
+  Pencil,
 } from 'lucide-react';
 import BorderGlow from '../components/BorderGlow';
 import HoldButton from '../components/HoldButton';
@@ -22,6 +23,7 @@ import AnimatedList from '../components/AnimatedList';
 import LatticeLoader from '../components/LatticeLoader';
 
 const PRIORITIES = ['Low', 'Medium', 'High'];
+const STATUSES = ['Pending', 'In Progress', 'Completed'];
 
 export default function Tasks() {
   const { user } = useAuth();
@@ -41,6 +43,19 @@ export default function Tasks() {
     assignedTo: '',
     priority: 'Medium',
     dueDate: '',
+  });
+
+  // Edit Task Modal state
+  const [editingTask, setEditingTask] = useState(null);
+  const [editStep, setEditStep] = useState(1);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    assignedTo: '',
+    priority: 'Medium',
+    dueDate: '',
+    status: 'Pending',
   });
 
   const fetchTasks = async () => {
@@ -65,11 +80,13 @@ export default function Tasks() {
 
   // Close modals on Escape
   useEffect(() => {
-    if (!showModal && !selectedTask && !confirmDeleteTask) return;
+    if (!showModal && !selectedTask && !confirmDeleteTask && !editingTask) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (confirmDeleteTask) {
           if (!deleting) setConfirmDeleteTask(null);
+        } else if (editingTask) {
+          if (!savingEdit) setEditingTask(null);
         } else {
           closeModal();
           setSelectedTask(null);
@@ -78,7 +95,7 @@ export default function Tasks() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showModal, selectedTask, confirmDeleteTask, deleting]);
+  }, [showModal, selectedTask, confirmDeleteTask, deleting, editingTask, savingEdit]);
 
   const openModal = () => {
     setForm({
@@ -107,6 +124,24 @@ export default function Tasks() {
     setCurrentStep(1);
   };
 
+  const openEditModal = (task) => {
+    setSelectedTask(null);
+    setEditForm({
+      title: task.title || '',
+      description: task.description || '',
+      assignedTo: task.assignedTo?._id || task.assignedTo || '',
+      priority: task.priority || 'Medium',
+      dueDate: task.dueDate ? task.dueDate.split('T')[0] : '',
+      status: task.status || 'Pending',
+    });
+    setEditStep(1);
+    setEditingTask(task);
+  };
+
+  const closeEditModal = () => {
+    if (!savingEdit) setEditingTask(null);
+  };
+
   const handleCreate = async () => {
     if (!form.title.trim() || !form.assignedTo) {
       toast.error('Please fill in the task title and assignee');
@@ -123,6 +158,35 @@ export default function Tasks() {
       toast.error(err.response?.data?.message || 'Error creating task');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!editingTask) return;
+    if (!editForm.title.trim() || !editForm.assignedTo) {
+      toast.error('Please fill in the task title and assignee');
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const { data } = await api.put(`/tasks/${editingTask._id}`, {
+        title: editForm.title.trim(),
+        description: editForm.description,
+        assignedTo: editForm.assignedTo,
+        priority: editForm.priority,
+        dueDate: editForm.dueDate || null,
+        status: editForm.status,
+      });
+      setTasks((prev) =>
+        prev.map((t) => (t._id === editingTask._id ? data : t))
+      );
+      toast.success('Task updated successfully');
+      setEditStep(4);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update task');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -161,6 +225,9 @@ export default function Tasks() {
   };
 
   const selectedEmployee = employees.find((e) => e._id === form.assignedTo);
+  const editSelectedEmployee = employees.find(
+    (e) => e._id === editForm.assignedTo
+  );
 
   const handleNextClick = (e) => {
     if (currentStep === 1 && !form.title.trim()) {
@@ -184,6 +251,33 @@ export default function Tasks() {
         e.preventDefault();
         toast.error('Please select an employee — go back to Step 2');
         setCurrentStep(2);
+        return;
+      }
+    }
+  };
+
+  const handleEditNextClick = (e) => {
+    if (editStep === 1 && !editForm.title.trim()) {
+      e.preventDefault();
+      toast.error('Please enter a task title first');
+      return;
+    }
+    if (editStep === 2 && !editForm.assignedTo) {
+      e.preventDefault();
+      toast.error('Please select an employee to assign');
+      return;
+    }
+    if (editStep === 3) {
+      if (!editForm.title.trim()) {
+        e.preventDefault();
+        toast.error('Task title is missing — go back to Step 1');
+        setEditStep(1);
+        return;
+      }
+      if (!editForm.assignedTo) {
+        e.preventDefault();
+        toast.error('Please select an employee — go back to Step 2');
+        setEditStep(2);
         return;
       }
     }
@@ -329,13 +423,12 @@ export default function Tasks() {
                       </span>
 
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border whitespace-nowrap ${
-                          task.priority === 'High'
+                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border whitespace-nowrap ${task.priority === 'High'
                             ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                             : task.priority === 'Medium'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-zinc-800 text-zinc-300 border-zinc-700'
-                        }`}
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-zinc-800 text-zinc-300 border-zinc-700'
+                          }`}
                       >
                         {task.priority}
                       </span>
@@ -359,31 +452,45 @@ export default function Tasks() {
                       </select>
 
                       {user.role === 'admin' && (
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <HoldButton
-                            doneLabel="Confirm..."
-                            backgroundColor="#27272a"
-                            fillColor="#e11d48"
-                            textColor="#f4f4f5"
-                            fillTextColor="#ffffff"
-                            size="sm"
-                            radius={10}
-                            fillDirection="right"
-                            holdTime={1500}
-                            releaseTime={200}
-                            pressScale={0.97}
-                            wave
-                            waveAmplitude={5}
-                            glow
-                            resetAfter={1000}
-                            onHold={() => setConfirmDeleteTask(task)}
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditModal(task);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 transition cursor-pointer whitespace-nowrap"
                           >
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Hold to delete
-                            </span>
-                          </HoldButton>
-                        </div>
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <HoldButton
+                              doneLabel="Confirm..."
+                              backgroundColor="#27272a"
+                              fillColor="#e11d48"
+                              textColor="#f4f4f5"
+                              fillTextColor="#ffffff"
+                              size="sm"
+                              radius={10}
+                              fillDirection="right"
+                              holdTime={1500}
+                              releaseTime={200}
+                              pressScale={0.97}
+                              wave
+                              waveAmplitude={5}
+                              glow
+                              resetAfter={1000}
+                              onHold={() => setConfirmDeleteTask(task)}
+                            >
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Hold to delete
+                              </span>
+                            </HoldButton>
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>
@@ -495,6 +602,309 @@ export default function Tasks() {
                     </div>
                   </div>
                 </BorderGlow>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
+      {/* Stepper Edit Task Modal rendered via Portal on document.body */}
+      {createPortal(
+        <AnimatePresence>
+          {editingTask && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeEditModal}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-[640px]"
+              >
+                {/* Floating Close Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeEditModal();
+                  }}
+                  aria-label="Close modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <Stepper
+                  step={editStep}
+                  onStepChange={setEditStep}
+                  onFinalStepCompleted={handleUpdate}
+                  indicator="numbers"
+                  orientation="horizontal"
+                  transition="slide"
+                  width="100%"
+                  radius={24}
+                  frame
+                  theme="dark"
+                  accentColor="#7c84ff"
+                  linear={false}
+                  disableStepIndicators={false}
+                  showFooter
+                  backButtonText="Back"
+                  nextButtonText="Continue"
+                  completeButtonText={savingEdit ? 'Saving...' : 'Save Changes'}
+                  nextButtonProps={{
+                    disabled: savingEdit,
+                    onClick: handleEditNextClick,
+                  }}
+                  completedContent={
+                    <div className="py-6 text-center space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+                        <CheckCircle2 className="w-7 h-7" />
+                      </div>
+                      <h3 className="text-xl font-extrabold text-white tracking-tight">
+                        Task Updated
+                      </h3>
+                      <p className="text-sm text-zinc-400">
+                        Saved changes for{' '}
+                        <span className="text-zinc-100 font-semibold">
+                          {editForm.title}
+                        </span>
+                        .
+                      </p>
+                      <div className="flex items-center justify-center gap-2.5 pt-2">
+                        <button
+                          type="button"
+                          onClick={closeEditModal}
+                          className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold text-white transition cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  }
+                >
+                  {/* Step 1: Task Details */}
+                  <Step title="Task Details">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Edit task details
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Update the title or instructions for this court task.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Task Title
+                        </label>
+                        <input
+                          required
+                          placeholder="e.g., Verify 25 new civil writ petitions"
+                          value={editForm.title}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, title: e.target.value })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Description (Optional)
+                        </label>
+                        <textarea
+                          rows={3}
+                          placeholder="Add case batch numbers, filing counter notes, or instructions..."
+                          value={editForm.description}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              description: e.target.value,
+                            })
+                          }
+                          className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder-zinc-600 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 resize-none transition"
+                        />
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 2: Assignment & Status */}
+                  <Step title="Assignment">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Update assignee, schedule &amp; status
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Reassign the task or adjust priority, deadline, and
+                          progress.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Assign To
+                          </label>
+                          <select
+                            required
+                            value={editForm.assignedTo}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                assignedTo: e.target.value,
+                              })
+                            }
+                            className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                          >
+                            <option value="">Select Employee / Intern</option>
+                            {employees.map((emp) => (
+                              <option key={emp._id} value={emp._id}>
+                                {emp.name} ({emp.department})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Status
+                          </label>
+                          <select
+                            value={editForm.status}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                status: e.target.value,
+                              })
+                            }
+                            className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                          >
+                            {STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Priority
+                          </label>
+                          <div className="flex gap-2">
+                            {PRIORITIES.map((level) => (
+                              <button
+                                key={level}
+                                type="button"
+                                onClick={() =>
+                                  setEditForm({ ...editForm, priority: level })
+                                }
+                                className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${editForm.priority === level
+                                    ? level === 'High'
+                                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                                      : level === 'Medium'
+                                        ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                                        : 'bg-zinc-800 text-white border-zinc-600'
+                                    : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                  }`}
+                              >
+                                {level}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Due Date
+                          </label>
+                          <input
+                            type="date"
+                            value={editForm.dueDate}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                dueDate: e.target.value,
+                              })
+                            }
+                            className="w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-4 py-2.5 text-[15px] font-mono text-white outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </Step>
+
+                  {/* Step 3: Review */}
+                  <Step title="Review">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Review task changes
+                        </h3>
+                        <p className="text-sm text-zinc-400 mt-1">
+                          Confirm the updated details before saving.
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-4 space-y-3 text-sm">
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-zinc-400 shrink-0">Task</span>
+                          <span className="font-semibold text-white text-right">
+                            {editForm.title || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Assigned To</span>
+                          <span className="font-semibold text-indigo-300">
+                            {editSelectedEmployee
+                              ? `${editSelectedEmployee.name} (${editSelectedEmployee.department})`
+                              : '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Priority</span>
+                          <span className="font-semibold text-zinc-100">
+                            {editForm.priority}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Status</span>
+                          <span className="font-semibold text-zinc-100">
+                            {editForm.status}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Due Date</span>
+                          <span className="font-mono text-zinc-100">
+                            {editForm.dueDate || 'No deadline'}
+                          </span>
+                        </div>
+                        {editForm.description && (
+                          <div className="pt-2.5 border-t border-zinc-800/80">
+                            <span className="block text-xs uppercase tracking-wider font-bold text-zinc-400 mb-1">
+                              Description
+                            </span>
+                            <p className="text-sm text-zinc-200 leading-relaxed">
+                              {editForm.description}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </Step>
+                </Stepper>
               </motion.div>
             </motion.div>
           )}
@@ -686,15 +1096,14 @@ export default function Tasks() {
                                 onClick={() =>
                                   setForm({ ...form, priority: level })
                                 }
-                                className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${
-                                  form.priority === level
+                                className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.priority === level
                                     ? level === 'High'
                                       ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
                                       : level === 'Medium'
-                                      ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
-                                      : 'bg-zinc-800 text-white border-zinc-600'
+                                        ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                                        : 'bg-zinc-800 text-white border-zinc-600'
                                     : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                                }`}
+                                  }`}
                               >
                                 {level}
                               </button>
@@ -836,13 +1245,12 @@ export default function Tasks() {
                       </div>
 
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border shrink-0 ${
-                          selectedTask.priority === 'High'
+                        className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border shrink-0 ${selectedTask.priority === 'High'
                             ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                             : selectedTask.priority === 'Medium'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-zinc-800 text-zinc-300 border-zinc-700'
-                        }`}
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-zinc-800 text-zinc-300 border-zinc-700'
+                          }`}
                       >
                         {selectedTask.priority} Priority
                       </span>
@@ -898,29 +1306,40 @@ export default function Tasks() {
 
                     <div className="flex items-center justify-between gap-3 pt-1">
                       {user.role === 'admin' ? (
-                        <HoldButton
-                          doneLabel="Confirm..."
-                          backgroundColor="#27272a"
-                          fillColor="#e11d48"
-                          textColor="#f4f4f5"
-                          fillTextColor="#ffffff"
-                          size="sm"
-                          radius={10}
-                          fillDirection="right"
-                          holdTime={1500}
-                          releaseTime={200}
-                          pressScale={0.97}
-                          wave
-                          waveAmplitude={5}
-                          glow
-                          resetAfter={1000}
-                          onHold={() => setConfirmDeleteTask(selectedTask)}
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Hold to delete
-                          </span>
-                        </HoldButton>
+                        <div className="flex items-center gap-2.5">
+                          <HoldButton
+                            doneLabel="Confirm..."
+                            backgroundColor="#27272a"
+                            fillColor="#e11d48"
+                            textColor="#f4f4f5"
+                            fillTextColor="#ffffff"
+                            size="sm"
+                            radius={10}
+                            fillDirection="right"
+                            holdTime={1500}
+                            releaseTime={200}
+                            pressScale={0.97}
+                            wave
+                            waveAmplitude={5}
+                            glow
+                            resetAfter={1000}
+                            onHold={() => setConfirmDeleteTask(selectedTask)}
+                          >
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hold to delete
+                            </span>
+                          </HoldButton>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(selectedTask)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 text-xs font-semibold transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit Task
+                          </button>
+                        </div>
                       ) : (
                         <span />
                       )}

@@ -67,3 +67,30 @@ exports.deleteTask = async (req, res) => {
     res.status(500).json({ message: 'Error deleting task', error: error.message });
   }
 };
+// @desc    Update task details (Admin only)
+// @route   PUT /api/tasks/:id
+exports.updateTask = async (req, res) => {
+  try {
+    const { title, description, assignedTo, priority, dueDate, status } = req.body;
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    if (title !== undefined && title.trim()) task.title = title.trim();
+    if (description !== undefined) task.description = description;
+    if (assignedTo !== undefined) task.assignedTo = assignedTo;
+    if (priority !== undefined) task.priority = priority;
+    if (dueDate !== undefined) task.dueDate = dueDate || null;
+    if (status !== undefined) task.status = status;
+
+    await task.save();
+
+    const populated = await task.populate([
+      { path: 'assignedTo', select: 'name email department' },
+      { path: 'assignedBy', select: 'name' },
+    ]);
+
+    res.json(populated);
+  } catch (error) {
+    res.status(400).json({ message: 'Error updating task', error: error.message });
+  }
+};
