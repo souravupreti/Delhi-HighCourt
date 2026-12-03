@@ -5,7 +5,14 @@ import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { KeyRound, X } from 'lucide-react';
+import {
+  KeyRound,
+  X,
+  User,
+  Mail,
+  Building2,
+  ShieldCheck,
+} from 'lucide-react';
 import CardNav from './CardNav';
 import Ribbons from './Ribbons';
 import BorderGlow from './BorderGlow';
@@ -20,6 +27,7 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
   const [pwForm, setPwForm] = useState({
@@ -29,17 +37,26 @@ export default function Layout() {
   });
 
   useEffect(() => {
-    if (!showPasswordModal) return;
+    if (!showPasswordModal && !showProfileModal) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !updatingPassword) {
-        setShowPasswordModal(false);
+      if (e.key === 'Escape') {
+        if (showPasswordModal && !updatingPassword) {
+          setShowPasswordModal(false);
+        } else if (showProfileModal) {
+          setShowProfileModal(false);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showPasswordModal, updatingPassword]);
+  }, [showPasswordModal, showProfileModal, updatingPassword]);
+
+  const openProfileModal = () => {
+    setShowProfileModal(true);
+  };
 
   const openPasswordModal = () => {
+    setShowProfileModal(false);
     setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     setShowPasswordModal(true);
   };
@@ -109,17 +126,18 @@ export default function Layout() {
     },
     ...(user?.role === 'admin'
       ? [
-          {
-            label: 'Directory',
-            description: 'Manage court staff, interns, and roles.',
-            links: [{ label: 'Employees', href: '/users' }],
-          },
-        ]
+        {
+          label: 'Directory',
+          description: 'Manage court staff, interns, and roles.',
+          links: [{ label: 'Employees', href: '/users' }],
+        },
+      ]
       : []),
     {
       label: user?.name || 'Account',
       description: `${user?.department || 'Delhi High Court'} • ${user?.role?.toUpperCase()}`,
       links: [
+        { label: 'My Profile', onClick: openProfileModal },
         { label: 'Change Password', onClick: openPasswordModal },
         { label: 'Sign Out', onClick: handleLogout },
       ],
@@ -181,6 +199,140 @@ export default function Layout() {
         Delhi High Court • Internal Work &amp; Attendance Registry • Authorized
         Staff Only
       </footer>
+
+      {/* My Profile Modal rendered via Portal on document.body */}
+      {createPortal(
+        <AnimatePresence>
+          {showProfileModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowProfileModal(false)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md"
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  aria-label="Close profile modal"
+                  className="absolute -top-12 right-0 z-50 p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <BorderGlow
+                  edgeSensitivity={30}
+                  glowColor="235 85 70"
+                  backgroundColor="#121216"
+                  borderRadius={24}
+                  glowRadius={36}
+                  glowIntensity={0.85}
+                  coneSpread={25}
+                  animated={false}
+                  colors={['#3847ff', '#7c84ff', '#c7cbff']}
+                  fillOpacity={0.35}
+                  className="w-full"
+                >
+                  <div className="p-6 space-y-5">
+                    <div className="flex items-start gap-4">
+                      <div className="w-11 h-11 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+                        {user?.role === 'admin' ? (
+                          <ShieldCheck className="w-5 h-5" />
+                        ) : (
+                          <User className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-indigo-400">
+                          My Profile
+                        </p>
+                        <h3 className="text-lg font-extrabold text-white tracking-tight truncate">
+                          {user?.name || '—'}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-4 space-y-3 text-sm">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400 shrink-0">
+                          <User className="w-3.5 h-3.5 text-zinc-500" />
+                          Name
+                        </span>
+                        <span className="font-semibold text-white text-right truncate">
+                          {user?.name || '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400 shrink-0">
+                          <Mail className="w-3.5 h-3.5 text-zinc-500" />
+                          Email
+                        </span>
+                        <span className="font-mono text-xs text-zinc-200 text-right truncate">
+                          {user?.email || '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400 shrink-0">
+                          <Building2 className="w-3.5 h-3.5 text-zinc-500" />
+                          Department
+                        </span>
+                        <span className="font-semibold text-zinc-100 text-right truncate">
+                          {user?.department || '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400 shrink-0">
+                          <ShieldCheck className="w-3.5 h-3.5 text-zinc-500" />
+                          Role
+                        </span>
+                        <span
+                          className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full border ${user?.role === 'admin'
+                              ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
+                              : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
+                            }`}
+                        >
+                          {user?.role || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={openPasswordModal}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-100 transition cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                        Change Password
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowProfileModal(false)}
+                        className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold text-white transition cursor-pointer"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </BorderGlow>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Change Password Modal rendered via Portal on document.body */}
       {createPortal(
