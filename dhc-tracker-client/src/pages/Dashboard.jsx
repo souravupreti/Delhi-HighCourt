@@ -89,6 +89,7 @@ export default function Dashboard() {
       icon: ListTodo,
       color: 'text-amber-400',
       bg: 'bg-amber-500/10 border-amber-500/20',
+      to: '/tasks?status=Pending',
     },
     {
       label: 'In Progress',
@@ -96,6 +97,7 @@ export default function Dashboard() {
       icon: Clock,
       color: 'text-sky-400',
       bg: 'bg-sky-500/10 border-sky-500/20',
+      to: '/tasks?status=In Progress',
     },
     {
       label: 'Completed Tasks',
@@ -103,6 +105,7 @@ export default function Dashboard() {
       icon: CheckCircle2,
       color: 'text-emerald-400',
       bg: 'bg-emerald-500/10 border-emerald-500/20',
+      to: '/tasks?status=Completed',
     },
     {
       label: user.role === 'admin' ? 'Active Staff' : "Today's Hours",
@@ -111,6 +114,7 @@ export default function Dashboard() {
       icon: Users,
       color: 'text-indigo-400',
       bg: 'bg-indigo-500/10 border-indigo-500/20',
+      to: user.role === 'admin' ? '/users' : '/logs',
     },
   ];
 
@@ -171,6 +175,16 @@ export default function Dashboard() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: idx * 0.05 }}
+            onClick={() => navigate(kpi.to)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                navigate(kpi.to);
+              }
+            }}
+            className="cursor-pointer transition-transform duration-200 hover:-translate-y-0.5 focus:outline-none"
           >
             <SpotlightCard
               theme="dark"

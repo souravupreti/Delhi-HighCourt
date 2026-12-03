@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -27,6 +28,10 @@ const STATUSES = ['Pending', 'In Progress', 'Completed'];
 
 export default function Tasks() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeStatus = searchParams.get('status') || 'All';
+  const activePriority = searchParams.get('priority') || 'All';
+
   const [tasks, setTasks] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -58,9 +63,27 @@ export default function Tasks() {
     status: 'Pending',
   });
 
-  const fetchTasks = async () => {
+  const updateFilter = (key, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'All') {
+      next.delete(key);
+    } else {
+      next.set(key, value);
+    }
+    setSearchParams(next);
+  };
+
+  const fetchTasks = async (
+    statusFilter = activeStatus,
+    priorityFilter = activePriority
+  ) => {
+    setLoading(true);
     try {
-      const { data } = await api.get('/tasks');
+      const params = {};
+      if (statusFilter !== 'All') params.status = statusFilter;
+      if (priorityFilter !== 'All') params.priority = priorityFilter;
+
+      const { data } = await api.get('/tasks', { params });
       setTasks(data);
     } catch {
       toast.error('Failed to load tasks');
@@ -70,7 +93,10 @@ export default function Tasks() {
   };
 
   useEffect(() => {
-    fetchTasks();
+    fetchTasks(activeStatus, activePriority);
+  }, [activeStatus, activePriority]);
+
+  useEffect(() => {
     if (user.role === 'admin') {
       api.get('/users').then((res) => {
         setEmployees(res.data.filter((u) => u.isActive));
@@ -125,6 +151,10 @@ export default function Tasks() {
   };
 
   const openEditModal = (task) => {
+    if (task.status === 'Completed') {
+      toast.error('Completed tasks cannot be edited');
+      return;
+    }
     setSelectedTask(null);
     setEditForm({
       title: task.title || '',
@@ -150,10 +180,10 @@ export default function Tasks() {
 
     setSaving(true);
     try {
-      const { data } = await api.post('/tasks', form);
-      setTasks((prev) => [data, ...prev]);
+      await api.post('/tasks', form);
       toast.success('Task assigned successfully');
       setCurrentStep(4);
+      fetchTasks(activeStatus, activePriority);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error creating task');
     } finally {
@@ -170,7 +200,7 @@ export default function Tasks() {
 
     setSavingEdit(true);
     try {
-      const { data } = await api.put(`/tasks/${editingTask._id}`, {
+      await api.put(`/tasks/${editingTask._id}`, {
         title: editForm.title.trim(),
         description: editForm.description,
         assignedTo: editForm.assignedTo,
@@ -178,11 +208,9 @@ export default function Tasks() {
         dueDate: editForm.dueDate || null,
         status: editForm.status,
       });
-      setTasks((prev) =>
-        prev.map((t) => (t._id === editingTask._id ? data : t))
-      );
       toast.success('Task updated successfully');
       setEditStep(4);
+      fetchTasks(activeStatus, activePriority);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to update task');
     } finally {
@@ -191,17 +219,25 @@ export default function Tasks() {
   };
 
   const handleStatusChange = async (id, status) => {
+    const existing = tasks.find((t) => t._id === id);
+    if (existing?.status === 'Completed') {
+      toast.error('Completed tasks cannot be modified');
+      return;
+    }
     try {
       await api.patch(`/tasks/${id}/status`, { status });
-      setTasks((prev) =>
-        prev.map((t) => (t._id === id ? { ...t, status } : t))
-      );
+      setTasks((prev) => {
+        const updated = prev.map((t) => (t._id === id ? { ...t, status } : t));
+        return activeStatus !== 'All'
+          ? updated.filter((t) => t.status === activeStatus)
+          : updated;
+      });
       setSelectedTask((prev) =>
         prev && prev._id === id ? { ...prev, status } : prev
       );
       toast.success(`Status updated to ${status}`);
-    } catch {
-      toast.error('Failed to update status');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update status');
     }
   };
 
@@ -332,6 +368,45 @@ export default function Tasks() {
         )}
       </div>
 
+      {/* Status & Priority Filter Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {['All', 'Pending', 'In Progress', 'Completed'].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => updateFilter('status', st)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${activeStatus === st
+                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {['All', 'High', 'Medium', 'Low'].map((pr) => (
+            <button
+              key={pr}
+              type="button"
+              onClick={() => updateFilter('priority', pr)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${activePriority === pr
+                  ? pr === 'High'
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                    : pr === 'Medium'
+                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+                      : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                }`}
+            >
+              {pr === 'All' ? 'All Priorities' : pr}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Tasks List inside Indigo BorderGlow */}
       <BorderGlow
         edgeSensitivity={30}
@@ -440,11 +515,15 @@ export default function Tasks() {
 
                       <select
                         value={task.status}
+                        disabled={task.status === 'Completed'}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) =>
                           handleStatusChange(task._id, e.target.value)
                         }
-                        className="text-sm font-semibold bg-zinc-950 text-zinc-100 border border-zinc-700 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 outline-none cursor-pointer transition"
+                        className={`text-sm font-semibold border rounded-lg px-3 py-1.5 outline-none transition ${task.status === 'Completed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 cursor-not-allowed opacity-90'
+                            : 'bg-zinc-950 text-zinc-100 border-zinc-700 focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 cursor-pointer'
+                          }`}
                       >
                         <option value="Pending">Pending</option>
                         <option value="In Progress">In Progress</option>
@@ -453,17 +532,19 @@ export default function Tasks() {
 
                       {user.role === 'admin' && (
                         <>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditModal(task);
-                            }}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 transition cursor-pointer whitespace-nowrap"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit
-                          </button>
+                          {task.status !== 'Completed' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditModal(task);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 transition cursor-pointer whitespace-nowrap"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                          )}
 
                           <div onClick={(e) => e.stopPropagation()}>
                             <HoldButton
@@ -1282,10 +1363,14 @@ export default function Tasks() {
                         <span className="text-zinc-400">Status</span>
                         <select
                           value={selectedTask.status}
+                          disabled={selectedTask.status === 'Completed'}
                           onChange={(e) =>
                             handleStatusChange(selectedTask._id, e.target.value)
                           }
-                          className="text-sm font-semibold bg-zinc-900 text-zinc-100 border border-zinc-700 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 outline-none cursor-pointer transition"
+                          className={`text-sm font-semibold border rounded-lg px-3 py-1.5 outline-none transition ${selectedTask.status === 'Completed'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 cursor-not-allowed opacity-90'
+                              : 'bg-zinc-900 text-zinc-100 border-zinc-700 focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 cursor-pointer'
+                            }`}
                         >
                           <option value="Pending">Pending</option>
                           <option value="In Progress">In Progress</option>
@@ -1331,14 +1416,16 @@ export default function Tasks() {
                             </span>
                           </HoldButton>
 
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(selectedTask)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 text-xs font-semibold transition cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit Task
-                          </button>
+                          {selectedTask.status !== 'Completed' && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(selectedTask)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 text-xs font-semibold transition cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit Task
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <span />
