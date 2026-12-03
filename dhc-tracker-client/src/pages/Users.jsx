@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import Fuse from 'fuse.js';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +27,9 @@ import LatticeLoader from '../components/LatticeLoader';
 
 export default function Users() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeStatus = searchParams.get('status') || 'all';
+
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,6 +62,14 @@ export default function Users() {
     editingUser &&
     (editingUser._id === user?._id || editingUser._id === user?.id);
 
+  const setStatusFilter = (status) => {
+    if (status === 'all') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ status });
+    }
+  };
+
   // Build Fuse.js index whenever the users list updates
   const fuse = useMemo(
     () =>
@@ -68,7 +80,7 @@ export default function Users() {
           { name: 'email', weight: 0.2 },
           { name: 'role', weight: 0.1 },
         ],
-        threshold: 0.2, // Stricter: rejects "tushar" -> "Sharma", still catches 1-letter typos like "rohn"
+        threshold: 0.2,
         minMatchCharLength: 2,
         ignoreLocation: true,
       }),
@@ -82,9 +94,11 @@ export default function Users() {
     return fuse.search(trimmed).map((result) => result.item);
   }, [fuse, users, searchQuery]);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (statusFilter = activeStatus) => {
+    setLoading(true);
     try {
-      const { data } = await api.get('/users');
+      const params = statusFilter !== 'all' ? { status: statusFilter } : {};
+      const { data } = await api.get('/users', { params });
       setUsers(data);
     } catch {
       toast.error('Failed to load employees');
@@ -94,8 +108,8 @@ export default function Users() {
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    fetchUsers(activeStatus);
+  }, [activeStatus]);
 
   // Close modals on Escape
   useEffect(() => {
@@ -169,7 +183,7 @@ export default function Users() {
       await api.post('/users', form);
       toast.success('Employee added successfully');
       setCurrentStep(4);
-      fetchUsers();
+      fetchUsers(activeStatus);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error creating user');
     } finally {
@@ -215,11 +229,14 @@ export default function Users() {
     }
     try {
       await api.put(`/users/${emp._id}`, { isActive: !emp.isActive });
-      setUsers((prev) =>
-        prev.map((u) =>
+      setUsers((prev) => {
+        const updated = prev.map((u) =>
           u._id === emp._id ? { ...u, isActive: !u.isActive } : u
-        )
-      );
+        );
+        if (activeStatus === 'active') return updated.filter((u) => u.isActive);
+        if (activeStatus === 'deactivated') return updated.filter((u) => !u.isActive);
+        return updated;
+      });
       toast.success(`${emp.name} ${emp.isActive ? 'deactivated' : 'activated'}`);
     } catch {
       toast.error('Failed to update status');
@@ -352,6 +369,31 @@ export default function Users() {
         </SpecularButton>
       </div>
 
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { value: 'all', label: 'All Staff' },
+          { value: 'active', label: 'Active' },
+          { value: 'deactivated', label: 'Deactivated' },
+        ].map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            onClick={() => setStatusFilter(tab.value)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${activeStatus === tab.value
+                ? tab.value === 'active'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                  : tab.value === 'deactivated'
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                    : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+              }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Fuzzy Search Bar */}
       <div className="relative">
         <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -426,7 +468,7 @@ export default function Users() {
             </div>
           ) : users.length === 0 ? (
             <div className="py-12 text-center text-sm text-zinc-500">
-              No employees registered yet.
+              No employees found.
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="py-12 text-center space-y-2.5">
@@ -491,8 +533,8 @@ export default function Users() {
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <span
                         className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${emp.role === 'admin'
-                          ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
-                          : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
+                            ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
+                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
                           }`}
                       >
                         {emp.role}
@@ -500,8 +542,8 @@ export default function Users() {
 
                       <span
                         className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${emp.isActive
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                           }`}
                       >
                         {emp.isActive ? 'Active' : 'Deactivated'}
@@ -527,8 +569,8 @@ export default function Users() {
                             setConfirmUser(emp);
                           }}
                           className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${emp.isActive
-                            ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
-                            : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                              ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
+                              : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
                             }`}
                         >
                           {emp.isActive ? 'Deactivate' : 'Activate'}
@@ -592,8 +634,8 @@ export default function Users() {
                     <div className="flex items-start gap-4">
                       <div
                         className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${confirmUser.isActive
-                          ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                            : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
                           }`}
                       >
                         {confirmUser.isActive ? (
@@ -661,8 +703,8 @@ export default function Users() {
                         disabled={updatingStatus}
                         onClick={handleConfirmStatusToggle}
                         className={`px-5 py-2.5 rounded-xl text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 ${confirmUser.isActive
-                          ? 'bg-rose-600 hover:bg-rose-500'
-                          : 'bg-emerald-600 hover:bg-emerald-500'
+                            ? 'bg-rose-600 hover:bg-rose-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
                           }`}
                       >
                         {updatingStatus
@@ -841,10 +883,10 @@ export default function Users() {
                                   setEditForm({ ...editForm, role: opt.value })
                                 }
                                 className={`py-3 rounded-xl text-sm font-semibold border transition ${disabled
-                                  ? 'bg-zinc-950/40 text-zinc-600 border-zinc-800/60 cursor-not-allowed'
-                                  : editForm.role === opt.value
-                                    ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 cursor-pointer'
-                                    : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer'
+                                    ? 'bg-zinc-950/40 text-zinc-600 border-zinc-800/60 cursor-not-allowed'
+                                    : editForm.role === opt.value
+                                      ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 cursor-pointer'
+                                      : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer'
                                   }`}
                               >
                                 {opt.label}
@@ -1111,8 +1153,8 @@ export default function Users() {
                                 setForm({ ...form, role: opt.value })
                               }
                               className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.role === opt.value
-                                ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
-                                : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                                  : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
                                 }`}
                             >
                               {opt.label}

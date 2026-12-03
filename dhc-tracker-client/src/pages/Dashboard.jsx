@@ -31,13 +31,15 @@ export default function Dashboard() {
     const fetchSummary = async () => {
       try {
         const requests = [api.get('/tasks'), api.get(`/logs?date=${today}`)];
-        if (user.role === 'admin') requests.push(api.get('/users'));
+        if (user.role === 'admin') {
+          requests.push(api.get('/users?status=active'));
+        }
 
         const [tasksRes, logsRes, usersRes] = await Promise.all(requests);
         setTasks(tasksRes.data);
         setLogs(logsRes.data);
         if (usersRes) {
-          setUsersCount(usersRes.data.filter((u) => u.isActive).length);
+          setUsersCount(usersRes.data.length);
         }
       } catch (err) {
         console.error(err);
@@ -114,7 +116,7 @@ export default function Dashboard() {
       icon: Users,
       color: 'text-indigo-400',
       bg: 'bg-indigo-500/10 border-indigo-500/20',
-      to: user.role === 'admin' ? '/users' : '/logs',
+      to: user.role === 'admin' ? '/users?status=active' : '/logs',
     },
   ];
 
@@ -315,10 +317,10 @@ export default function Dashboard() {
                     </div>
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 border ${task.status === 'Completed'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : task.status === 'In Progress'
-                            ? 'bg-sky-500/10 text-sky-400 border-sky-500/20'
-                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        : task.status === 'In Progress'
+                          ? 'bg-sky-500/10 text-sky-400 border-sky-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                         }`}
                     >
                       {task.status}

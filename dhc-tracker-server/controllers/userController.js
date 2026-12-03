@@ -1,10 +1,18 @@
 const User = require('../models/User');
 
 // @desc    Get all users (Admin only)
-// @route   GET /api/users
+// @route   GET /api/users?status=active|deactivated
 exports.getUsers = async (req, res) => {
   try {
-    const users = await User.find().sort('-createdAt');
+    const filter = {};
+    const status = req.query.status?.toLowerCase();
+
+    if (status === 'active') {
+      filter.isActive = true;
+    } else if (status === 'deactivated') {
+      filter.isActive = false;
+    }
+    const users = await User.find(filter).select('-password').sort('-createdAt');
     res.json(users);
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch users', error: error.message });
