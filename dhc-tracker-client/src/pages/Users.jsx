@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Fuse from 'fuse.js';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -15,6 +16,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Pencil,
+  Search,
 } from 'lucide-react';
 import BorderGlow from '../components/BorderGlow';
 import SpecularButton from '../components/SpecularButton';
@@ -26,6 +28,8 @@ export default function Users() {
   const { user } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+
   const [showModal, setShowModal] = useState(false);
   const [confirmUser, setConfirmUser] = useState(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -53,6 +57,30 @@ export default function Users() {
   const isEditingSelf =
     editingUser &&
     (editingUser._id === user?._id || editingUser._id === user?.id);
+
+  // Build Fuse.js index whenever the users list updates
+  const fuse = useMemo(
+    () =>
+      new Fuse(users, {
+        keys: [
+          { name: 'name', weight: 0.45 },
+          { name: 'department', weight: 0.25 },
+          { name: 'email', weight: 0.2 },
+          { name: 'role', weight: 0.1 },
+        ],
+        threshold: 0.2, // Stricter: rejects "tushar" -> "Sharma", still catches 1-letter typos like "rohn"
+        minMatchCharLength: 2,
+        ignoreLocation: true,
+      }),
+    [users]
+  );
+
+  // Instant in-memory fuzzy filtering
+  const filteredUsers = useMemo(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return users;
+    return fuse.search(trimmed).map((result) => result.item);
+  }, [fuse, users, searchQuery]);
 
   const fetchUsers = async () => {
     try {
@@ -324,6 +352,28 @@ export default function Users() {
         </SpecularButton>
       </div>
 
+      {/* Fuzzy Search Bar */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search by name, email, department, or role..."
+          className="w-full bg-zinc-900/70 backdrop-blur-xl border border-zinc-800 rounded-2xl pl-11 pr-10 py-3 text-sm text-white placeholder-zinc-500 outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Clear search"
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       {/* Directory List inside Indigo BorderGlow */}
       <BorderGlow
         edgeSensitivity={30}
@@ -344,7 +394,11 @@ export default function Users() {
               Staff Directory
             </h2>
             <span className="text-xs font-mono text-zinc-400">
-              {users.length} {users.length === 1 ? 'member' : 'members'}
+              {searchQuery.trim()
+                ? `${filteredUsers.length} of ${users.length} ${users.length === 1 ? 'member' : 'members'
+                }`
+                : `${users.length} ${users.length === 1 ? 'member' : 'members'
+                }`}
             </span>
           </div>
           {loading ? (
@@ -374,10 +428,27 @@ export default function Users() {
             <div className="py-12 text-center text-sm text-zinc-500">
               No employees registered yet.
             </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="py-12 text-center space-y-2.5">
+              <p className="text-sm text-zinc-400">
+                No employees matched{' '}
+                <span className="text-zinc-100 font-semibold">
+                  &ldquo;{searchQuery}&rdquo;
+                </span>
+                .
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
+              >
+                Clear search
+              </button>
+            </div>
           ) : (
             <div className="p-3">
               <AnimatedList
-                items={users.map((emp) => ({ ...emp, id: emp._id }))}
+                items={filteredUsers.map((emp) => ({ ...emp, id: emp._id }))}
                 animation="pop"
                 theme="dark"
                 width="100%"
@@ -419,21 +490,19 @@ export default function Users() {
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <span
-                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${
-                          emp.role === 'admin'
-                            ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
-                            : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
-                        }`}
+                        className={`uppercase text-[11px] font-bold tracking-wider px-2.5 py-1 rounded-full border whitespace-nowrap ${emp.role === 'admin'
+                          ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25'
+                          : 'bg-zinc-800/80 text-zinc-300 border-zinc-700'
+                          }`}
                       >
                         {emp.role}
                       </span>
 
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${
-                          emp.isActive
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                            : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        }`}
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${emp.isActive
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                          }`}
                       >
                         {emp.isActive ? 'Active' : 'Deactivated'}
                       </span>
@@ -457,11 +526,10 @@ export default function Users() {
                             e.stopPropagation();
                             setConfirmUser(emp);
                           }}
-                          className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
-                            emp.isActive
-                              ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
-                              : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
-                          }`}
+                          className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${emp.isActive
+                            ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10'
+                            : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                            }`}
                         >
                           {emp.isActive ? 'Deactivate' : 'Activate'}
                         </button>
@@ -523,11 +591,10 @@ export default function Users() {
                   <div className="p-6 space-y-5">
                     <div className="flex items-start gap-4">
                       <div
-                        className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
-                          confirmUser.isActive
-                            ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-                            : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                        }`}
+                        className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${confirmUser.isActive
+                          ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                          }`}
                       >
                         {confirmUser.isActive ? (
                           <AlertTriangle className="w-5 h-5" />
@@ -593,11 +660,10 @@ export default function Users() {
                         type="button"
                         disabled={updatingStatus}
                         onClick={handleConfirmStatusToggle}
-                        className={`px-5 py-2.5 rounded-xl text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 ${
-                          confirmUser.isActive
-                            ? 'bg-rose-600 hover:bg-rose-500'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
-                        }`}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 ${confirmUser.isActive
+                          ? 'bg-rose-600 hover:bg-rose-500'
+                          : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
                       >
                         {updatingStatus
                           ? confirmUser.isActive
@@ -774,13 +840,12 @@ export default function Users() {
                                   !disabled &&
                                   setEditForm({ ...editForm, role: opt.value })
                                 }
-                                className={`py-3 rounded-xl text-sm font-semibold border transition ${
-                                  disabled
-                                    ? 'bg-zinc-950/40 text-zinc-600 border-zinc-800/60 cursor-not-allowed'
-                                    : editForm.role === opt.value
+                                className={`py-3 rounded-xl text-sm font-semibold border transition ${disabled
+                                  ? 'bg-zinc-950/40 text-zinc-600 border-zinc-800/60 cursor-not-allowed'
+                                  : editForm.role === opt.value
                                     ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 cursor-pointer'
                                     : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer'
-                                }`}
+                                  }`}
                               >
                                 {opt.label}
                               </button>
@@ -1045,11 +1110,10 @@ export default function Users() {
                               onClick={() =>
                                 setForm({ ...form, role: opt.value })
                               }
-                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${
-                                form.role === opt.value
-                                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
-                                  : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                              }`}
+                              className={`py-3 rounded-xl text-sm font-semibold border transition cursor-pointer ${form.role === opt.value
+                                ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40'
+                                : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                }`}
                             >
                               {opt.label}
                             </button>
